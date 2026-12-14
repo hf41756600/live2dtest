@@ -127,9 +127,7 @@ footer{position:absolute;bottom:14px;display:flex;align-items:center;gap:8px;bac
 </div></main><dialog id="access" aria-labelledby="accessTitle">
  <form id="accessForm" autocomplete="off">
   <h2 id="accessTitle">与暮祷对话</h2>
-  <div>对话由 DeepSeek 生成，开启语音后由千问朗读回复。请勿输入敏感信息。</div>
-  <input id="invite" aria-label="内部邀请链接" type="password" autocomplete="off" placeholder="粘贴内部邀请链接" maxlength="256" required>
-  <input id="accessPin" aria-label="六位邀请码" type="password" inputmode="numeric" autocomplete="off" placeholder="输入六位邀请码" maxlength="6">
+  <input id="accessPin" aria-label="六位邀请码" type="password" inputmode="numeric" autocomplete="off" placeholder="输入六位邀请码" maxlength="6" required autofocus>
   <div role="status" id="accessNote"></div>
   <div class="actions"><button type="button" id="cancelAccess">返回</button><button type="submit" id="connect" class="on">开始对话</button></div>
  </form>
@@ -975,39 +973,38 @@ function setupPreview(onStart,mp3,lines){
 
 function setupShared(onStart,mp3,lines){
  const el=id=>document.getElementById(id)
- const panel=el('access'),input=el('invite'),join=el('join'),note=el('accessNote'),confirm=el('connect')
+ const panel=el('access'),join=el('join'),note=el('accessNote'),confirm=el('connect')
  const pin=el('accessPin')
- let link=''
  const preview=setupPreview(onStart,mp3,lines)
  let player=preview,ready=false,pending
  function show(){
   preview.interrupt()
   panel.showModal()
-  input.hidden=!!link;input.required=!link
-  if(link)pin.focus();else input.focus()
+  pin.focus()
  }
  join.onclick=show
  el('cancelAccess').onclick=()=>panel.close()
- panel.onclose=()=>{pending?.abort();input.value='';pin.value='';note.textContent=''}
+ panel.onclose=()=>{pending?.abort();pin.value='';note.textContent=''}
  el('accessForm').onsubmit=async event=>{
   event.preventDefault()
-  const code=link||input.value.trim().split('#invite=').at(-1)
-  const match=/^([a-z0-9-]{1,63})\.([a-zA-Z0-9_-]{32})$/.exec(code)
-  if(!match){note.textContent='请粘贴完整的内部邀请链接。';return}
-  const base=match[1]==='local'?'http://127.0.0.1:46737':'https://'+match[1]+'.trycloudflare.com'
-  if(match[1]!=='local'&&!/^\d{6}$/.test(pin.value)){note.textContent='请输入六位邀请码。';pin.focus();return}
-  const credential=match[2]+(match[1]==='local'?'':'.'+pin.value)
-  const request=(path,options)=>fetch(base+path,{...options,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{...options.headers,Authorization:'Bearer '+credential}})
+  if(!/^\d{6}$/.test(pin.value)){note.textContent='请输入六位邀请码。';pin.focus();return}
+  const credential=pin.value
   confirm.disabled=true;note.textContent='正在连接暮祷…'
   pending=new AbortController()
-  const signal=pending.signal,timer=setTimeout(()=>pending?.abort(),12000)
+  const signal=pending.signal,timer=setTimeout(()=>pending?.abort(),24000)
   try{
+   const endpoint=await fetch('./relay.json?v='+Date.now(),{cache:'no-store',redirect:'error',signal})
+   if(!endpoint.ok)throw Error()
+   const {host}=await endpoint.json()
+   if(!/^[a-z0-9-]{1,63}$/.test(host))throw Error()
+   const base='https://'+host+'.trycloudflare.com'
+   const request=(path,options)=>fetch(base+path,{...options,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{...options.headers,Authorization:'Bearer '+credential}})
    const res=await request('/api/access',{method:'POST',signal,headers:{'Content-Type':'application/json','X-Vesper':'chat'}})
    if(!panel.open||signal.aborted)return
    if(res.status===429){note.textContent='尝试过多，请等一分钟再试。';return}
-   if(res.status===401){note.textContent='邀请码有误或邀请已失效，请确认后重试。';pin.select();return}
+   if(res.status===401){note.textContent='邀请码有误，请重试。';pin.select();return}
    if(res.status!==204)throw Error()
-   link='';pending=null;panel.close()
+   pending=null;panel.close()
    preview.interrupt()
    join.textContent='退出'
    join.onclick=()=>{player.interrupt();location.reload()}
@@ -1018,16 +1015,8 @@ function setupShared(onStart,mp3,lines){
    player=setupChat(onStart,request)
    if(ready)player.ready()
   }catch{
-   if(panel.open)note.textContent=match[1]==='local'?'请在分享人的 Mac 上打开，允许浏览器访问本地网络，并确认本机服务已启动。':'连接失败，请确认分享人的服务在线，或换用最新邀请。'
+   if(panel.open)note.textContent='暂时连不上暮祷，请稍后重试。'
   }finally{clearTimeout(timer);pending=null;confirm.disabled=false}
- }
- const hash=location.hash
- if(hash.startsWith('#invite=')){
-  history.replaceState(null,'',location.pathname+location.search)
-  link=hash.slice(8)
-  if(!/^[a-z0-9-]{1,63}\.[\w-]{32}$/.test(link))link=''
-  show()
-  if(link.startsWith('local.'))el('accessForm').requestSubmit()
  }
  return {interrupt:()=>player.interrupt(),sample:()=>player.sample(),ready(){ready=true;player.ready()}}
 }
