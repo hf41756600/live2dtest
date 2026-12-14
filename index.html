@@ -895,7 +895,7 @@ function setupChat(onStart,request=fetch){
    else if(e.type==='error')throw new Error(e.message)
   }
   try{
-   const res=await request('/api/chat',{method:'POST',signal:j.controller.signal,headers:{'Content-Type':'application/json','X-Vesper':'chat'},body:JSON.stringify({messages,voice:j.play,voiceId:'yuxiaoyun',expression:j.expression})})
+   const res=await request('/api/chat',{method:'POST',signal:j.controller.signal,headers:{'Content-Type':'application/json','X-Vesper':'chat'},body:JSON.stringify({messages,voice:j.play,voiceId:'anruorou',expression:j.expression})})
    if(!res.ok)throw Error(res.status===429?'对话繁忙或已到共享限额，请稍后再试。':res.status===401?'激活码已失效，请退出后重新进入。':'bad status')
    const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
    let pending=''
